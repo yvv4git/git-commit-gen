@@ -86,6 +86,16 @@ git-commit-gen gen -p secondary
 
 If `-p` is omitted, the first provider from the `[[llms]]` list is used.
 
+To diff against a different base branch:
+
+```bash
+git-commit-gen gen -b develop
+git-commit-gen gen --base-branch develop
+```
+
+The flag overrides `generator.baseBranch` from the config. Without the flag, the config value is used,
+and `main` is used when it is not set.
+
 ### Provider check
 
 To verify that a provider is reachable and the model responds without touching the repository:
@@ -119,7 +129,7 @@ git reset --hard refs/git-commit-gen/backup/<timestamp>
 
 Create a TOML config file (see config.example.toml):
 
-- **generator.baseBranch** -- branch to diff against (default: main)
+- **generator.baseBranch** -- branch to diff against (default: main, overridden by `-b`/`--base-branch`)
 - **generator.rulesFile** -- path to rules.md with commit style rules
 - **generator.maxDiffBytes** -- maximum diff size sent to the LLM (default: 262144)
 - **generator.maxRulesBytes** -- maximum rules.md size (default: 32768)
@@ -175,8 +185,8 @@ is explicitly set. If a proxy is enabled, all LLM traffic goes through that prox
 
 To keep the diff, rules, and branch name local, configure a local OpenAI-compatible server, for example
 `api = "http://localhost:11434/v1"`. `config.toml` is read from the application config directory,
-while `.env` and `rules.md` may come from the current working directory; review them before running
-the tool in an untrusted repository.
+while `rules.md` may come from the current working directory; review it before running the tool in
+an untrusted repository.
 
 Multiple providers can be defined by repeating the `[[llms]]` block with a unique `name`.
 
@@ -187,25 +197,19 @@ registered agent apps and return `403`, so a specific free model may stop workin
 Coverage status for OWASP LLM, Agentic Security Initiative, and Agentic AI threats:
 [docs/owasp.md](docs/owasp.md).
 
-## Environment overrides
+## Configuration sources
 
 `config.toml` is read from the application config directory, `~/.config/git_commit_gen/config.toml` by default.
-After that, the tool reads `.env` from the current working directory.
-Values from `.env` override `config.toml`. The `GIT_GEN_BASE_BRANCH` environment variable is also read
-from the process environment and takes precedence over `.env`; other process environment variables are not used.
-
-Supported `.env` key:
-
-- `GIT_GEN_BASE_BRANCH`
+The base branch is taken from `generator.baseBranch` (`main` when not set) and can be overridden for a
+single run with `-b`/`--base-branch`. Process environment variables and `.env` files are not read.
 
 Provider settings (API, token, model, proxy, retry) are configured only in `config.toml`.
-Because `.env` comes from the working directory, do not run the tool in an untrusted repository with an unexpected `.env`.
 
 ## Secrets
 
 `config.toml` contains the API token and proxy password.
 The `setup` command creates it with `0600` permissions and the config directory with `0700`.
-Keep `.env` out of version control and rotate the token if it was exposed.
+Do not commit `config.toml`, and rotate the token if it was exposed.
 
 ## TODO
 

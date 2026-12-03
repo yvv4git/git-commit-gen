@@ -24,7 +24,7 @@ login = ""
 passw = ""
 
 [llms.openai]
-# The API URL is set only here, not in .env.
+# The API URL is configured only here.
 api = "https://api.openai.com/v1"
 token = ""
 model = "gpt-4o"
