@@ -9,6 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testMinimalConfig = `
+[generator]
+rulesFile = "rules.md"
+
+[[llms]]
+name = "default"
+type = "open-ai"
+`
+
 const testLimitsConfig = `
 [generator]
 baseBranch = "main"
@@ -26,7 +35,7 @@ type = "open-ai"
 
 const testConfig = `
 [generator]
-baseBranch = "main"
+baseBranch = "develop"
 rulesFile = "rules.md"
 
 [[llms]]
@@ -56,17 +65,43 @@ func writeTestFile(t *testing.T, path string, content string) {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
 
-func TestLoadOverridesBaseBranchFromDotEnv(t *testing.T) {
+func loadTestConfig(t *testing.T, content string) Config {
+	t.Helper()
+
+	configPath := filepath.Join(t.TempDir(), "config.toml")
+	writeTestFile(t, configPath, content)
+
+	var cfg Config
+	require.NoError(t, Load(configPath, &cfg))
+
+	return cfg
+}
+
+func TestLoadDefaultsBaseBranchToMain(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	cfg := loadTestConfig(t, testMinimalConfig)
+	require.Equal(t, "main", cfg.Gen.BaseBranch)
+}
+
+func TestLoadUsesConfiguredBaseBranch(t *testing.T) {
 	workDir := t.TempDir()
 	t.Chdir(workDir)
-	configDir := t.TempDir()
-	configPath := filepath.Join(configDir, "config.toml")
-	writeTestFile(t, configPath, testConfig)
-	writeTestFile(t, filepath.Join(configDir, ".env"), "GIT_GEN_BASE_BRANCH=wrong\n")
+	t.Setenv("GIT_GEN_BASE_BRANCH", "hacked")
+	writeTestFile(t, filepath.Join(workDir, ".env"), "GIT_GEN_BASE_BRANCH=hacked\n")
 
-	dotEnv := `GIT_GEN_BASE_BRANCH=dev
-GIT_GEN_PROVIDER=default
-GIT_GEN_PROXY_ENABLE=true
+	cfg := loadTestConfig(t, testConfig)
+	require.Equal(t, "develop", cfg.Gen.BaseBranch)
+}
+
+func TestLoadIgnoresEnvironment(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	t.Setenv("GIT_GEN_PROXY_ENABLE", "true")
+	t.Setenv("GIT_GEN_LLM_RETRY_RETRIES", "99")
+	t.Setenv("GIT_GEN_OPENAI_TOKEN", "hacked-token")
+
+	dotEnv := `GIT_GEN_PROXY_ENABLE=true
 GIT_GEN_PROXY_TYPE=http
 GIT_GEN_PROXY_ADDR=proxy.example:8080
 GIT_GEN_PROXY_LOGIN=user
@@ -81,9 +116,7 @@ GIT_GEN_DOTENV_MARKER=secret
 `
 	writeTestFile(t, filepath.Join(workDir, ".env"), dotEnv)
 
-	var cfg Config
-	require.NoError(t, Load(configPath, &cfg))
-	require.Equal(t, "dev", cfg.Gen.BaseBranch)
+	cfg := loadTestConfig(t, testConfig)
 	require.Len(t, cfg.LLMs, 1)
 	require.False(t, cfg.LLMs[0].Proxy.Enable)
 	require.Equal(t, "localhost:1080", cfg.LLMs[0].Proxy.Addr)
@@ -98,45 +131,10 @@ GIT_GEN_DOTENV_MARKER=secret
 	require.Empty(t, os.Getenv("GIT_GEN_DOTENV_MARKER"))
 }
 
-func TestLoadIgnoresProcessEnv(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_GEN_BASE_BRANCH", "hacked")
-	t.Setenv("GIT_GEN_PROXY_ENABLE", "true")
-	t.Setenv("GIT_GEN_LLM_RETRY_RETRIES", "99")
-	t.Setenv("GIT_GEN_OPENAI_TOKEN", "hacked-token")
-
-	configPath := filepath.Join(t.TempDir(), "config.toml")
-	writeTestFile(t, configPath, testConfig)
-
-	var cfg Config
-	require.NoError(t, Load(configPath, &cfg))
-	require.Equal(t, "hacked", cfg.Gen.BaseBranch)
-	require.False(t, cfg.LLMs[0].Proxy.Enable)
-	require.Equal(t, uint64(1), cfg.LLMs[0].Retry.Retries)
-	require.Equal(t, "toml-token", cfg.LLMs[0].OpenAI.Token)
-}
-
-func TestLoadProcessEnvOverridesDotEnv(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_GEN_BASE_BRANCH", "release")
-
-	configPath := filepath.Join(t.TempDir(), "config.toml")
-	writeTestFile(t, configPath, testConfig)
-	writeTestFile(t, ".env", "GIT_GEN_BASE_BRANCH=dev\n")
-
-	var cfg Config
-	require.NoError(t, Load(configPath, &cfg))
-	require.Equal(t, "release", cfg.Gen.BaseBranch)
-}
-
 func TestLoadLeavesLimitsEmptyWhenAbsent(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	configPath := filepath.Join(t.TempDir(), "config.toml")
-	writeTestFile(t, configPath, testConfig)
-
-	var cfg Config
-	require.NoError(t, Load(configPath, &cfg))
+	cfg := loadTestConfig(t, testMinimalConfig)
 	require.Zero(t, cfg.Gen.MaxDiffBytes)
 	require.Zero(t, cfg.Gen.MaxRulesBytes)
 	require.Zero(t, cfg.Gen.MaxContextBytes)
@@ -147,11 +145,7 @@ func TestLoadLeavesLimitsEmptyWhenAbsent(t *testing.T) {
 func TestLoadReadsLimits(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	configPath := filepath.Join(t.TempDir(), "config.toml")
-	writeTestFile(t, configPath, testLimitsConfig)
-
-	var cfg Config
-	require.NoError(t, Load(configPath, &cfg))
+	cfg := loadTestConfig(t, testLimitsConfig)
 	require.Equal(t, 1000, cfg.Gen.MaxDiffBytes)
 	require.Equal(t, 2000, cfg.Gen.MaxRulesBytes)
 	require.Equal(t, 3000, cfg.Gen.MaxContextBytes)

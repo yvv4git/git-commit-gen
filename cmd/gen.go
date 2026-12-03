@@ -27,6 +27,10 @@ func SetupGenCommand() *cobra.Command {
   git-commit-gen gen --provider secondary
   git-commit-gen gen -p secondary
 
+  # Generate a commit message against another base branch
+  git-commit-gen gen --base-branch develop
+  git-commit-gen gen -b develop
+
   # Generate a commit message with an explicit config
   git-commit-gen gen --config /path/to/config.toml
   git-commit-gen gen -c /path/to/config.toml`,
@@ -35,13 +39,15 @@ func SetupGenCommand() *cobra.Command {
 
 	cmd.Flags().BoolP("visual", "v", false, "print generated commit message")
 	cmd.Flags().StringP("provider", "p", "", "LLM provider name")
+	cmd.Flags().StringP("base-branch", "b", "", "branch to diff against (default: config value, main)")
 
 	return cmd
 }
 
 type genFlags struct {
-	visual   bool
-	provider string
+	visual     bool
+	provider   string
+	baseBranch string
 }
 
 func (flags *genFlags) parse(cmd *cobra.Command) error {
@@ -55,8 +61,14 @@ func (flags *genFlags) parse(cmd *cobra.Command) error {
 		return fmt.Errorf("get provider flag: %w", err)
 	}
 
+	baseBranch, err := cmd.Flags().GetString("base-branch")
+	if err != nil {
+		return fmt.Errorf("get base-branch flag: %w", err)
+	}
+
 	flags.visual = visual
 	flags.provider = provider
+	flags.baseBranch = baseBranch
 
 	return nil
 }
@@ -76,6 +88,7 @@ func runGen(cmd *cobra.Command, _ []string) error {
 		ConfigPath: configPath,
 		Visual:     flags.visual,
 		Provider:   flags.provider,
+		BaseBranch: flags.baseBranch,
 	})
 	if err != nil {
 		return err

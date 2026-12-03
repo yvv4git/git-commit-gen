@@ -24,6 +24,7 @@ type GenOptions struct {
 	ConfigPath string
 	Visual     bool
 	Provider   string
+	BaseBranch string
 }
 
 type GenApplication struct {
@@ -40,6 +41,8 @@ func NewGenApplication(parent context.Context, opts GenOptions) (*GenApplication
 	if err := generator.Load(opts.ConfigPath, &cfg); err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
+
+	cfg.Gen.BaseBranch = resolveBaseBranch(cfg.Gen.BaseBranch, opts.BaseBranch)
 
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 
@@ -174,4 +177,12 @@ func (a *GenApplication) limitOptions() []llm.Option {
 
 func (a *GenApplication) selectLLMProvider(name string) (config.LLM, error) {
 	return selectLLMProvider(a.cfg, name)
+}
+
+func resolveBaseBranch(configured, override string) string {
+	if override != "" {
+		return override
+	}
+
+	return configured
 }

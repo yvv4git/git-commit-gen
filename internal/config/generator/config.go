@@ -4,6 +4,8 @@ import (
 	"github.com/yvv4git/git-commit-gen/internal/config"
 )
 
+const defaultBaseBranch = "main"
+
 type Config struct {
 	Log  config.Log  `toml:"log"`
 	Gen  Generator   `toml:"generator"`
@@ -29,10 +31,9 @@ func Load(path string, cfg *Config) error {
 		return err
 	}
 
-	values, err := config.LoadDotEnv()
-	if err != nil {
-		return err
+	if cfg.Gen.BaseBranch == "" {
+		cfg.Gen.BaseBranch = defaultBaseBranch
 	}
 
-	return cfg.applyDotEnv(values)
+	return nil
 }

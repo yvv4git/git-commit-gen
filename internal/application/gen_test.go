@@ -42,3 +42,22 @@ func TestSelectLLMProvider(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveBaseBranch(t *testing.T) {
+	tests := []struct {
+		name       string
+		configured string
+		override   string
+		want       string
+	}{
+		{name: "configured value", configured: "main", want: "main"},
+		{name: "cli override", configured: "main", override: "develop", want: "develop"},
+		{name: "empty override keeps configured", configured: "release", override: "", want: "release"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, resolveBaseBranch(tt.configured, tt.override))
+		})
+	}
+}
