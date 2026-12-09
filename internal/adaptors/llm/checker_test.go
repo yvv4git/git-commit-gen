@@ -10,10 +10,10 @@ import (
 )
 
 func TestCheckProviderReturnsReply(t *testing.T) {
-	transport := &fakeTransport{responses: []*llms.ContentResponse{
+	transport := newMockTransport(t, []*llms.ContentResponse{
 		newTextResponse("  I am Qwen.  "),
-	}}
-	adapter := newTestAdapter(t, &fakeGit{}, transport, "")
+	}, nil, nil)
+	adapter := newTestAdapter(t, newMockGit(t, &gitStub{}), transport.transport, "")
 
 	result, err := adapter.CheckProvider(context.Background())
 
@@ -23,8 +23,8 @@ func TestCheckProviderReturnsReply(t *testing.T) {
 }
 
 func TestCheckProviderEmptyResponse(t *testing.T) {
-	transport := &fakeTransport{responses: []*llms.ContentResponse{{}}}
-	adapter := newTestAdapter(t, &fakeGit{}, transport, "")
+	transport := newMockTransport(t, []*llms.ContentResponse{{}}, nil, nil)
+	adapter := newTestAdapter(t, newMockGit(t, &gitStub{}), transport.transport, "")
 
 	_, err := adapter.CheckProvider(context.Background())
 
