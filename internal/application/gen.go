@@ -25,6 +25,7 @@ type GenOptions struct {
 	Visual     bool
 	Provider   string
 	BaseBranch string
+	DryRun     bool
 }
 
 type GenApplication struct {
@@ -148,6 +149,7 @@ func (a *GenApplication) llmOptions(llmCfg config.LLM, retryStatus llm.RetryStat
 			MaxInterval:  llmCfg.Retry.MaxInterval,
 		}),
 		llm.WithRetryStatus(retryStatus),
+		llm.WithDryRun(a.opts.DryRun),
 	}
 
 	return append(opts, a.limitOptions()...)

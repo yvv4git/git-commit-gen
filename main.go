@@ -19,8 +19,8 @@ var defaultRulesContent string
 
 func main() {
 	rootCommand := &cobra.Command{
-		Use:   "crawler",
-		Short: "Root command for Crawler application",
+		Use:   "git-commit-gen",
+		Short: "Root command for git-commit-gen",
 	}
 	rootCommand.PersistentFlags().StringP("config", "c", defaultConfigPath(), "Path to config file")
 

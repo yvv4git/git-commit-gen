@@ -96,6 +96,15 @@ git-commit-gen gen --base-branch develop
 The flag overrides `generator.baseBranch` from the config. Without the flag, the config value is used,
 and `main` is used when it is not set.
 
+To generate the commit message without rewriting history:
+
+```bash
+git-commit-gen gen --dry-run -v
+```
+
+With `--dry-run` the agent produces the message but the first commit is not updated and no backup ref
+is created. Combine it with `-v` to inspect the message before applying it with a normal run.
+
 ### Provider check
 
 To verify that a provider is reachable and the model responds without touching the repository:

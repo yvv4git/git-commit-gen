@@ -9,9 +9,9 @@ import (
 )
 
 func SetupGenCommand() *cobra.Command {
-	// -LLM06:2025 Excessive Agency: no dry-run/apply gate
-	// -ASI09:2026 Human-Agent Trust Exploitation: no confirmation gate
-	// -T10 Overwhelming Human in the Loop: no human gate
+	// -LLM06:2025 Excessive Agency: opt-in --dry-run only, no mandatory gate
+	// -ASI09:2026 Human-Agent Trust Exploitation: opt-in --dry-run only, no mandatory confirmation
+	// -T10 Overwhelming Human in the Loop: opt-in --dry-run only, no mandatory gate
 	cmd := &cobra.Command{
 		Use:          "gen",
 		Short:        "Generate a commit message for the current branch",
@@ -38,6 +38,7 @@ func SetupGenCommand() *cobra.Command {
 	}
 
 	cmd.Flags().BoolP("visual", "v", false, "print generated commit message")
+	cmd.Flags().Bool("dry-run", false, "generate the commit message without rewriting history")
 	cmd.Flags().StringP("provider", "p", "", "LLM provider name")
 	cmd.Flags().StringP("base-branch", "b", "", "branch to diff against (default: config value, main)")
 
@@ -46,6 +47,7 @@ func SetupGenCommand() *cobra.Command {
 
 type genFlags struct {
 	visual     bool
+	dryRun     bool
 	provider   string
 	baseBranch string
 }
@@ -54,6 +56,11 @@ func (flags *genFlags) parse(cmd *cobra.Command) error {
 	visual, err := cmd.Flags().GetBool("visual")
 	if err != nil {
 		return fmt.Errorf("get visual flag: %w", err)
+	}
+
+	dryRun, err := cmd.Flags().GetBool("dry-run")
+	if err != nil {
+		return fmt.Errorf("get dry-run flag: %w", err)
 	}
 
 	provider, err := cmd.Flags().GetString("provider")
@@ -67,6 +74,7 @@ func (flags *genFlags) parse(cmd *cobra.Command) error {
 	}
 
 	flags.visual = visual
+	flags.dryRun = dryRun
 	flags.provider = provider
 	flags.baseBranch = baseBranch
 
@@ -87,6 +95,7 @@ func runGen(cmd *cobra.Command, _ []string) error {
 	app, err := application.NewGenApplication(cmd.Context(), application.GenOptions{
 		ConfigPath: configPath,
 		Visual:     flags.visual,
+		DryRun:     flags.dryRun,
 		Provider:   flags.provider,
 		BaseBranch: flags.baseBranch,
 	})

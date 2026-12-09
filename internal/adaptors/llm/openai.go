@@ -59,6 +59,7 @@ type OpenAIOptions struct {
 	maxAgentTurns       int
 	maxToolCallsPerTurn int
 	retryStatus         RetryStatusProvider
+	dryRun              bool
 }
 
 type Option func(*OpenAI)
@@ -112,6 +113,12 @@ func WithMaxToolCallsPerTurn(value int) Option {
 func WithRetryStatus(value RetryStatusProvider) Option {
 	return func(l *OpenAI) {
 		l.options.retryStatus = value
+	}
+}
+
+func WithDryRun(value bool) Option {
+	return func(l *OpenAI) {
+		l.options.dryRun = value
 	}
 }
 
@@ -474,6 +481,13 @@ func (l *OpenAI) updateFirstCommit(ctx context.Context, run *agentRun, arguments
 		return "", err
 	}
 
+	if l.options.dryRun {
+		run.updated = true
+		run.message = input.CommitMessage
+
+		return "Dry run: commit not updated", nil
+	}
+
 	result, err := l.applyFirstCommit(ctx, input.CommitMessage)
 	if err != nil {
 		return "", err
@@ -525,6 +539,12 @@ func (l *OpenAI) verifyFirstCommit(ctx context.Context, run *agentRun) (string, 
 func (l *OpenAI) checkFirstCommit(ctx context.Context, run *agentRun) error {
 	if !run.updated {
 		return domain.ErrCommitNotUpdated
+	}
+
+	if l.options.dryRun {
+		run.verified = true
+
+		return nil
 	}
 
 	res, err := l.git.FirstCommitMessage(ctx, &ports.FirstCommitMessageParams{BaseBranch: l.options.baseBranch})
