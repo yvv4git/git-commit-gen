@@ -15,7 +15,6 @@ type Config struct {
 // +LLM10:2025 Unbounded Consumption
 // +ASI08:2026 Cascading Failures
 // +T4 Resource Overload
-// -LLM10:2025 Unbounded Consumption: no token/cost budget
 type Generator struct {
 	BaseBranch          string `toml:"baseBranch"`
 	RulesFile           string `toml:"rulesFile"`
@@ -24,6 +23,8 @@ type Generator struct {
 	MaxContextBytes     int    `toml:"maxContextBytes"`
 	MaxAgentTurns       int    `toml:"maxAgentTurns"`
 	MaxToolCallsPerTurn int    `toml:"maxToolCallsPerTurn"`
+	MaxTotalTokens      int    `toml:"maxTotalTokens"`
+	MaxRequests         int    `toml:"maxRequests"`
 }
 
 func Load(path string, cfg *Config) error {

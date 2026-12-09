@@ -501,6 +501,33 @@ func TestGenCommitDescriptionContextBudgetExceeded(t *testing.T) {
 	assert.Equal(t, 1, generator.calls)
 }
 
+func TestGenCommitDescriptionStopsOnRequestBudget(t *testing.T) {
+	gitClient := &gitStub{branch: testWorkBranch, diff: testDiff}
+	generator := newMockTransport(t, []*llms.ContentResponse{
+		newTextResponse("No tool"),
+	}, nil, nil)
+	adapter := newTestAdapterWithOptions(t, newMockGit(t, gitClient), generator.transport, "", WithMaxRequests(1))
+
+	_, err := adapter.GenCommitDescription(context.Background())
+
+	require.ErrorIs(t, err, domain.ErrRunBudgetExceeded)
+	assert.Equal(t, 1, generator.calls)
+}
+
+func TestGenCommitDescriptionStopsOnTokenBudget(t *testing.T) {
+	gitClient := &gitStub{branch: testWorkBranch, diff: testDiff}
+	generator := newMockTransport(t, []*llms.ContentResponse{
+		withUsage(newToolResponse(newUpdateCall()), 10, 5, 15),
+		newTextResponse("Done"),
+	}, nil, nil)
+	adapter := newTestAdapterWithOptions(t, newMockGit(t, gitClient), generator.transport, "", WithMaxTotalTokens(10))
+
+	_, err := adapter.GenCommitDescription(context.Background())
+
+	require.ErrorIs(t, err, domain.ErrRunBudgetExceeded)
+	assert.Equal(t, 1, generator.calls)
+}
+
 func TestGenCommitDescriptionDoesNotRetryClientError(t *testing.T) {
 	gitClient := &gitStub{branch: testWorkBranch}
 	generator := newMockTransport(t, nil, []error{errors.New("bad request")}, nil)

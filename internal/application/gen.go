@@ -173,6 +173,12 @@ func (a *GenApplication) limitOptions() []llm.Option {
 	if a.cfg.Gen.MaxToolCallsPerTurn > 0 {
 		opts = append(opts, llm.WithMaxToolCallsPerTurn(a.cfg.Gen.MaxToolCallsPerTurn))
 	}
+	if a.cfg.Gen.MaxTotalTokens > 0 {
+		opts = append(opts, llm.WithMaxTotalTokens(a.cfg.Gen.MaxTotalTokens))
+	}
+	if a.cfg.Gen.MaxRequests > 0 {
+		opts = append(opts, llm.WithMaxRequests(a.cfg.Gen.MaxRequests))
+	}
 
 	return opts
 }

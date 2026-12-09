@@ -27,6 +27,8 @@ maxRulesBytes = 2000
 maxContextBytes = 3000
 maxAgentTurns = 4
 maxToolCallsPerTurn = 2
+maxTotalTokens = 5000
+maxRequests = 6
 
 [[llms]]
 name = "default"
@@ -92,6 +94,19 @@ func TestLoadUsesConfiguredBaseBranch(t *testing.T) {
 
 	cfg := loadTestConfig(t, testConfig)
 	require.Equal(t, "develop", cfg.Gen.BaseBranch)
+}
+
+func TestLoadUsesConfiguredLimits(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	cfg := loadTestConfig(t, testLimitsConfig)
+	require.Equal(t, 1000, cfg.Gen.MaxDiffBytes)
+	require.Equal(t, 2000, cfg.Gen.MaxRulesBytes)
+	require.Equal(t, 3000, cfg.Gen.MaxContextBytes)
+	require.Equal(t, 4, cfg.Gen.MaxAgentTurns)
+	require.Equal(t, 2, cfg.Gen.MaxToolCallsPerTurn)
+	require.Equal(t, 5000, cfg.Gen.MaxTotalTokens)
+	require.Equal(t, 6, cfg.Gen.MaxRequests)
 }
 
 func TestLoadIgnoresEnvironment(t *testing.T) {

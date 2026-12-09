@@ -52,14 +52,64 @@ func (g *Git) LoadDiff(ctx context.Context, params *ports.LoadDiffParams) (*port
 		return nil, err
 	}
 
-	diff := patch.String()
-	if params.MaxBytes > 0 && len(diff) > params.MaxBytes {
-		return nil, fmt.Errorf("%w: %d > %d bytes", domain.ErrDiffTooLarge, len(diff), params.MaxBytes)
+	diff, err := encodePatch(ctx, patch, params.MaxBytes)
+	if err != nil {
+		return nil, err
 	}
 
 	return &ports.LoadDiffResult{Diff: diff}, nil
 }
 
+
+func encodePatch(ctx context.Context, patch *plumbingobject.Patch, maxBytes int) (string, error) {
+	var builder strings.Builder
+
+	err := patch.Encode(&limitedBuilder{
+		ctx:      ctx,
+		builder:  &builder,
+		maxBytes: maxBytes,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrDiffTooLarge) {
+			return "", fmt.Errorf("%w: > %d bytes", domain.ErrDiffTooLarge, maxBytes)
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
+
+		return "", fmt.Errorf("encode diff: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	return builder.String(), nil
+}
+
+type limitedBuilder struct {
+	ctx      context.Context
+	builder  *strings.Builder
+	maxBytes int
+	written  int
+}
+
+func (w *limitedBuilder) Write(data []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	if w.maxBytes > 0 && w.written+len(data) > w.maxBytes {
+		w.written += len(data)
+
+		return 0, domain.ErrDiffTooLarge
+	}
+
+	n, err := w.builder.Write(data)
+	w.written += n
+
+	return n, err
+}
 func (*Git) CurrentBranch(ctx context.Context, _ *ports.CurrentBranchParams) (*ports.CurrentBranchResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

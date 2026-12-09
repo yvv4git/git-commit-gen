@@ -58,6 +58,8 @@ type OpenAIOptions struct {
 	maxContextBytes     int
 	maxAgentTurns       int
 	maxToolCallsPerTurn int
+	maxTotalTokens      int
+	maxRequests         int
 	retryStatus         RetryStatusProvider
 	dryRun              bool
 }
@@ -107,6 +109,18 @@ func WithMaxAgentTurns(value int) Option {
 func WithMaxToolCallsPerTurn(value int) Option {
 	return func(l *OpenAI) {
 		l.options.maxToolCallsPerTurn = value
+	}
+}
+
+func WithMaxTotalTokens(value int) Option {
+	return func(l *OpenAI) {
+		l.options.maxTotalTokens = value
+	}
+}
+
+func WithMaxRequests(value int) Option {
+	return func(l *OpenAI) {
+		l.options.maxRequests = value
 	}
 }
 
@@ -212,6 +226,9 @@ func (l *OpenAI) GenCommitDescription(ctx context.Context) (*ports.GenCommitDesc
 	for turn := 0; turn < l.options.maxAgentTurns; turn++ {
 		run.turn = turn + 1
 
+		if err := l.checkRunBudget(run); err != nil {
+			return nil, err
+		}
 		if err := l.checkContextBudget(run.messages); err != nil {
 			return nil, err
 		}
@@ -230,12 +247,18 @@ func (l *OpenAI) GenCommitDescription(ctx context.Context) (*ports.GenCommitDesc
 			return nil, err
 		}
 		run.requests += attempts
+		if err := l.checkRunBudget(run); err != nil {
+			return nil, err
+		}
 
 		choice, err := run.firstChoice(resp)
 		if err != nil {
 			return nil, err
 		}
 		run.addUsage(choice)
+		if err := l.checkRunBudget(run); err != nil {
+			return nil, err
+		}
 		run.lastAssistant = choice.Content
 		run.toolCalls += len(choice.ToolCalls)
 
@@ -559,6 +582,17 @@ func (l *OpenAI) checkFirstCommit(ctx context.Context, run *agentRun) error {
 	}
 
 	run.verified = true
+
+	return nil
+}
+
+func (l *OpenAI) checkRunBudget(run *agentRun) error {
+	if l.options.maxRequests > 0 && run.requests >= l.options.maxRequests {
+		return fmt.Errorf("%w: requests %d > %d", domain.ErrRunBudgetExceeded, run.requests, l.options.maxRequests)
+	}
+	if l.options.maxTotalTokens > 0 && run.totalTokens > l.options.maxTotalTokens {
+		return fmt.Errorf("%w: total tokens %d > %d", domain.ErrRunBudgetExceeded, run.totalTokens, l.options.maxTotalTokens)
+	}
 
 	return nil
 }
