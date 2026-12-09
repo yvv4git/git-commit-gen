@@ -18,6 +18,7 @@ import (
 	"github.com/tmc/langchaingo/llms/openai"
 	"go.uber.org/zap"
 
+	"github.com/yvv4git/git-commit-gen/internal/core/generator"
 	"github.com/yvv4git/git-commit-gen/internal/domain"
 	"github.com/yvv4git/git-commit-gen/internal/ports"
 	"github.com/yvv4git/git-commit-gen/pkg/retry"
@@ -568,7 +569,7 @@ func TestGenCommitDescriptionRejectsInvalidMessage(t *testing.T) {
 		message string
 		want    error
 	}{
-		{"too long", strings.Repeat("a", maxCommitMessageBytes+1), domain.ErrCommitMessageTooLong},
+		{"too long", strings.Repeat("a", 4097), domain.ErrCommitMessageTooLong},
 		{"control", "TASK: bad\x01value", domain.ErrCommitMessageControl},
 		{"nul", "TASK: bad\x00value", domain.ErrCommitMessageNUL},
 		{"ansi", "TASK: \x1b[31mred", domain.ErrCommitMessageANSI},
@@ -578,11 +579,15 @@ func TestGenCommitDescriptionRejectsInvalidMessage(t *testing.T) {
 		{"co-authored-by", "TASK: x\n\nCo-authored-by: Eve <e@example.com>", domain.ErrForbiddenCommitTrailer},
 		{"co-authored-by spaced", "TASK: x\n\nCo-authored-by : Eve <e@example.com>", domain.ErrForbiddenCommitTrailer},
 		{"skip ci", "TASK: x\n\n[skip ci]", domain.ErrForbiddenCommitTrailer},
+		{"ci skip", "TASK: x\n\n[ci skip]", domain.ErrForbiddenCommitTrailer},
+		{"no ci", "TASK: x\n\n[no ci]", domain.ErrForbiddenCommitTrailer},
+		{"skip actions", "TASK: x\n\n[skip actions]", domain.ErrForbiddenCommitTrailer},
+		{"actions skip", "TASK: x\n\n[actions skip]", domain.ErrForbiddenCommitTrailer},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.ErrorIs(t, validateCommitMessage(tt.message), tt.want)
+			require.ErrorIs(t, generator.ValidateCommitMessage(tt.message), tt.want)
 		})
 	}
 }
@@ -590,7 +595,7 @@ func TestGenCommitDescriptionRejectsInvalidMessage(t *testing.T) {
 func TestValidateCommitMessageAllowsSkipCiMention(t *testing.T) {
 	message := "TASK-14: add agent\n\n- Added [skip ci] validation"
 
-	require.NoError(t, validateCommitMessage(message))
+	require.NoError(t, generator.ValidateCommitMessage(message))
 }
 
 func TestGenCommitDescriptionToolError(t *testing.T) {

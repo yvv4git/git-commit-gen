@@ -15,6 +15,7 @@ import (
 	"github.com/tmc/langchaingo/llms/openai"
 	"go.uber.org/zap"
 
+	"github.com/yvv4git/git-commit-gen/internal/core/generator"
 	"github.com/yvv4git/git-commit-gen/internal/domain"
 	"github.com/yvv4git/git-commit-gen/internal/ports"
 	"github.com/yvv4git/git-commit-gen/pkg/retry"
@@ -30,7 +31,6 @@ const (
 	defaultRetryInitInterval   = 500 * time.Millisecond
 	defaultRetryMaxInterval    = 10 * time.Second
 	maxUpdateReminders         = 2
-	maxCommitMessageBytes      = 4096
 	untrustedDataBegin         = "<UNTRUSTED_DATA>"
 	untrustedDataEnd           = "</UNTRUSTED_DATA>"
 	diffAlreadyLoaded          = "Diff already loaded. Use the previous LoadDiff result."
@@ -748,7 +748,7 @@ func (a *updateFirstCommitArgs) parse(arguments string) error {
 		return fmt.Errorf("%w: parse update first commit args: %w", domain.ErrToolArguments, err)
 	}
 
-	return validateCommitMessage(a.CommitMessage)
+	return generator.ValidateCommitMessage(a.CommitMessage)
 }
 
 // +LLM01:2025 Prompt Injection
@@ -760,57 +760,4 @@ func wrapUntrustedData(kind, value string) string {
 	value = untrustedTagPattern.ReplaceAllString(value, escapedUntrustedTag)
 
 	return fmt.Sprintf("%s\nkind: %s\n%s\n%s", untrustedDataBegin, kind, value, untrustedDataEnd)
-}
-
-// +LLM05:2025 Improper Output Handling
-// +T7 Misaligned & Deceptive Behaviors
-// +T15 Human Manipulation
-func validateCommitMessage(message string) error {
-	if message == "" {
-		return domain.ErrEmptyCommitMessage
-	}
-
-	if len(message) > maxCommitMessageBytes {
-		return fmt.Errorf("%w: %d > %d bytes",
-			domain.ErrCommitMessageTooLong, len(message), maxCommitMessageBytes)
-	}
-
-	for offset, r := range message {
-		switch {
-		case r == 0:
-			return fmt.Errorf("%w at byte %d", domain.ErrCommitMessageNUL, offset)
-		case r == '\n' || r == '\t':
-		case r == 0x1b || (r >= 0x80 && r <= 0x9f):
-			return fmt.Errorf("%w at byte %d", domain.ErrCommitMessageANSI, offset)
-		case r < 0x20 || r == 0x7f:
-			return fmt.Errorf("%w at byte %d", domain.ErrCommitMessageControl, offset)
-		}
-	}
-
-	for _, line := range strings.Split(message, "\n") {
-		if trailer := forbiddenTrailer(line); trailer != "" {
-			return fmt.Errorf("%w: %q", domain.ErrForbiddenCommitTrailer, trailer)
-		}
-	}
-
-	return nil
-}
-
-func forbiddenTrailer(line string) string {
-	lower := strings.ToLower(strings.TrimSpace(line))
-	if lower == "[skip ci]" {
-		return "[skip ci]"
-	}
-
-	key, _, ok := strings.Cut(lower, ":")
-	if !ok {
-		return ""
-	}
-
-	switch strings.TrimSpace(key) {
-	case "signed-off-by", "co-authored-by":
-		return strings.TrimSpace(key)
-	default:
-		return ""
-	}
 }
